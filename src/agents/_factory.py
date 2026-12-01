@@ -14,12 +14,13 @@ from src.tools.dynamic_loader import load_dynamic_tools
 from src.skills.db_loader import DatabaseSkillLoader
 
 
-def create_agent_from_config(agent_config: AgentConfig) -> Agent:
+def create_agent_from_config(agent_config: AgentConfig, sandbox: bool = False) -> Agent:
     """
     Cria um agente Agno baseado na configuração YAML.
 
     Args:
         agent_config: Configuração validada do agente
+        sandbox: agente temporário de teste (painel admin): não grava sessões nem memórias
 
     Returns:
         Agent instanciado e pronto para uso
@@ -69,6 +70,12 @@ def create_agent_from_config(agent_config: AgentConfig) -> Agent:
             num_documents=agent_config.features.num_documents,
         )
 
+    # Teste no painel: sem banco, sem memória, sem histórico gravado
+    sandbox_kwargs = (
+        {"db": None, "memory_manager": None, "enable_agentic_memory": False, "add_memories_to_context": False}
+        if sandbox else {"enable_agentic_memory": agent_config.features.memory}
+    )
+
     # Cria o agente usando a base existente
     agent = create_base_agent(
         name=agent_config.name,
@@ -81,10 +88,10 @@ def create_agent_from_config(agent_config: AgentConfig) -> Agent:
         markdown=agent_config.features.markdown,
         debug_mode=agent_config.features.debug_mode,
         # Features do Agno
-        enable_agentic_memory=agent_config.features.memory,
         add_datetime_to_context=agent_config.features.add_datetime,
         add_history_to_context=agent_config.features.add_history,
         num_history_runs=agent_config.features.num_history_runs,
+        **sandbox_kwargs,
     )
 
     return agent

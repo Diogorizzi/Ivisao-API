@@ -61,6 +61,11 @@ async def _patched_form(self, *args, **kwargs):
             else:
                 new_items.append((key, value))
                 
+        # com login, quem fala é o usuário da sessão, nunca o user_id que o navegador manda
+        principal = getattr(self.state, "principal", None)
+        if principal is not None:
+            new_items = [(k, v) for k, v in new_items if k != "user_id"] + [("user_id", principal.username)]
+
         return FormData(new_items)
             
     return form_data
@@ -78,6 +83,10 @@ admin_db.ensure_knowledge_documents_table()
 admin_db.ensure_departments_table()
 admin_db.seed_departments(DEPARTMENT_MAPPING)
 admin_db.ensure_skills_table()
+from src.knowledge.safety import ensure_embedding_guard
+ensure_embedding_guard()  # registra o modelo de embeddings da base (depois, trocar o modelo é bloqueado)
+from src.chat_auth import db as chat_db
+chat_db.ensure_tables()
 
 def _log_available_providers() -> None:
     available = _get_available_providers()
@@ -104,7 +113,7 @@ import os as _os
 from fastapi import FastAPI, Depends
 from agno.os import AgentOS
 from agno.db.sqlite import SqliteDb
-from src.agents._factory import load_all_agents
+from src.agents import runtime as agent_runtime, store as agent_store
 from src.knowledge.base import get_knowledge_base
 from src.config.registry import build_registry
 
@@ -113,8 +122,11 @@ from src.middleware.api_key import require_bearer_token
 from src.mcp_servers.injection import MCPInjectionMiddleware, patch_connect_mcp_tools
 patch_connect_mcp_tools()
 
-# Carrega todos os agentes do YAML
-agents = load_all_agents()
+# Agentes ficam no banco (editados em /admin/agents). Na primeira subida importa o config/agents.yaml.
+_imported = agent_runtime.seed_from_yaml()
+if _imported:
+    print(f"[Agentes] {_imported} agentes importados do config/agents.yaml para o banco")
+agents = agent_runtime.build_all_published()
 
 # DB para o AgentOS Studio (SQLite é suficiente — salva configurações de agentes,
 # não dados transacionais em volume)
@@ -151,6 +163,12 @@ agent_os = AgentOS(
 
 app = agent_os.get_app()
 
+# Quem pode usar cada agente (por setor); usado pelo login do chat
+from src.chat_auth.access import register_agents as _register_agent_access
+_register_agent_access({agent_store.slug_for(c["name"]): c.get("department")
+                        for c in agent_store.active_published_configs()})
+agent_runtime.init(agent_os)  # a partir daqui o painel pode publicar/trocar agentes sem reiniciar
+
 # Configure CORS middleware
 _cors_origins = [o.strip() for o in settings.CORS_ALLOWED_ORIGINS.split(",") if o.strip()]
 app.add_middleware(
@@ -167,8 +185,20 @@ app.add_middleware(MCPInjectionMiddleware)
 # app.include_router(build_agui_router(agents))  # AGUI desabilitado temporariamente
 
 # Painel admin de gestão de knowledge
+from src.admin.users_routes import router as users_router
+from src.admin.agents_routes import router as agents_admin_router
+from src.admin.base_routes import router as base_admin_router
+app.include_router(users_router, prefix="/admin")  # antes do admin_router: ele tem a rota /{dept}
+app.include_router(agents_admin_router, prefix="/admin")
+app.include_router(base_admin_router, prefix="/admin")
 app.include_router(admin_router, prefix="/admin")
 app.add_middleware(AdminAuthMiddleware)
+
+# Login do chat: API /chat/api/* e porteiro que exige sessão em todas as rotas
+from src.chat_auth.routes import router as chat_auth_router
+from src.chat_auth.middleware import ChatAuthMiddleware
+app.include_router(chat_auth_router)
+app.add_middleware(ChatAuthMiddleware)
 
 # Chat interno para a equipe conversar com os assistentes por departamento
 # (rota explícita em vez de StaticFiles porque redirect_slashes=False impede

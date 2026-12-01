@@ -1,0 +1,131 @@
+{% extends "_layout.html" %}
+{% block title %}Usuários do chat — {{ company_name }}{% endblock %}
+{% block content %}
+<style>
+  .grid-sectors { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 14px; margin-top: 6px; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #cbd5e1; }
+  .field { margin-bottom: 14px; }
+  .field label.lbl { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 5px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+  .alert-ok { background: #14532d33; border: 1px solid #22c55e55; color: #86efac; padding: 12px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; }
+  .alert-error { margin-bottom: 16px; }
+  details.edit { margin-top: 6px; }
+  details.edit summary { cursor: pointer; color: #3b82f6; font-size: 12px; }
+  details.edit .panel { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 14px; margin-top: 8px; }
+  .inline { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+  .inline .input { max-width: 220px; }
+  .sectors-cell .badge { margin: 2px 4px 2px 0; }
+  .hint { font-size: 11px; color: #64748b; margin-top: 4px; }
+</style>
+
+<div class="page-header">
+  <div>
+    <h1>Usuários do chat</h1>
+    <div class="subtitle">Cada pessoa entra com login e senha e só vê os setores marcados para ela. O Institucional é liberado para todos.</div>
+  </div>
+</div>
+
+{% if msg %}<div class="alert-ok">{{ msg }}</div>{% endif %}
+{% if err %}<div class="alert alert-error">{{ err }}</div>{% endif %}
+
+<div class="card" style="margin-bottom:28px">
+  <div class="card-body">
+    <h2 style="font-size:15px;margin-bottom:14px">Novo usuário</h2>
+    <form method="post" action="/admin/users" autocomplete="off">
+      <div class="row2">
+        <div class="field"><label class="lbl">Nome da pessoa</label>
+          <input class="input" name="display_name" placeholder="Ex.: Kaciana" required maxlength="60"></div>
+        <div class="field"><label class="lbl">Login</label>
+          <input class="input" name="username" placeholder="Ex.: kaciana" required maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,31}">
+          <div class="hint">3 a 32 caracteres: letras, números, ponto, hífen ou sublinhado.</div></div>
+        <div class="field"><label class="lbl">Senha provisória</label>
+          <div style="display:flex;gap:6px">
+            <input class="input" id="new-pw" name="password" type="text" required minlength="{{ min_len }}" autocomplete="off">
+            <button class="btn btn-ghost" type="button" onclick="genPw('new-pw')">Gerar</button>
+          </div>
+          <div class="hint">Mínimo {{ min_len }} caracteres. A pessoa troca no primeiro acesso.</div></div>
+      </div>
+      <div class="field">
+        <label class="check"><input type="checkbox" name="full_access" value="1"> <b>Acesso total</b> (todos os setores, inclusive o Super Admin)</label>
+      </div>
+      <div class="field">
+        <label class="lbl">Setores liberados</label>
+        <div class="grid-sectors">
+          {% for d in departments %}
+          <label class="check"><input type="checkbox" name="sectors" value="{{ d.slug }}"> {{ d.display_name }}</label>
+          {% endfor %}
+        </div>
+      </div>
+      <button class="btn btn-primary" type="submit">Criar usuário</button>
+    </form>
+  </div>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Pessoa</th><th>Acesso</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead>
+    <tbody>
+    {% for item in users %}
+      {% set u = item.u %}
+      <tr>
+        <td><div class="filename-cell">{{ u.display_name }}</div><div class="meta-cell">{{ u.username }}</div></td>
+        <td class="sectors-cell">
+          {% if u.full_access %}<span class="badge badge-amber">Acesso total</span>
+          {% else %}
+            {% for n in item.sector_names %}<span class="badge badge-gray">{{ n }}</span>{% endfor %}
+            {% if not item.sector_names %}<span class="meta-cell">só Institucional</span>{% endif %}
+          {% endif %}
+        </td>
+        <td>
+          {% if not u.active %}<span class="badge badge-red">Desativado</span>
+          {% elif u.must_change_password %}<span class="badge badge-amber">Senha provisória</span>
+          {% else %}<span class="badge badge-green">Ativo</span>{% endif %}
+        </td>
+        <td class="meta-cell">{{ item.last_login }}</td>
+        <td>
+          <details class="edit">
+            <summary>Editar</summary>
+            <div class="panel">
+              <form method="post" action="/admin/users/{{ u.id }}">
+                <div class="field"><label class="lbl">Nome</label>
+                  <input class="input" name="display_name" value="{{ u.display_name }}" required maxlength="60"></div>
+                <div class="field">
+                  <label class="check"><input type="checkbox" name="full_access" value="1" {% if u.full_access %}checked{% endif %}> Acesso total</label>
+                  <label class="check" style="margin-top:6px"><input type="checkbox" name="active" value="1" {% if u.active %}checked{% endif %}> Conta ativa</label>
+                </div>
+                <div class="field"><label class="lbl">Setores liberados</label>
+                  <div class="grid-sectors">
+                    {% for d in departments %}
+                    <label class="check"><input type="checkbox" name="sectors" value="{{ d.slug }}" {% if d.slug in u.slugs %}checked{% endif %}> {{ d.display_name }}</label>
+                    {% endfor %}
+                  </div></div>
+                <button class="btn btn-primary" type="submit">Salvar</button>
+                <span class="hint">Ao salvar, as sessões abertas dessa pessoa são encerradas.</span>
+              </form>
+              <form class="inline" method="post" action="/admin/users/{{ u.id }}/password" autocomplete="off">
+                <input class="input" id="pw-{{ u.id }}" name="password" type="text" placeholder="Nova senha provisória" required minlength="{{ min_len }}">
+                <button class="btn btn-ghost" type="button" onclick="genPw('pw-{{ u.id }}')">Gerar</button>
+                <button class="btn btn-ghost" type="submit">Redefinir senha</button>
+              </form>
+              <form class="inline" method="post" action="/admin/users/{{ u.id }}/delete"
+                    onsubmit="return confirm('Excluir o usuário {{ u.username }}? Isso não pode ser desfeito.')">
+                <button class="btn btn-danger" type="submit">Excluir usuário</button>
+              </form>
+            </div>
+          </details>
+        </td>
+      </tr>
+    {% endfor %}
+    {% if not users %}<tr><td colspan="5" class="meta-cell" style="padding:24px">Nenhum usuário ainda. Crie o primeiro acima.</td></tr>{% endif %}
+    </tbody>
+  </table>
+</div>
+
+<script>
+function genPw(id) {
+  const chars = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const a = new Uint32Array(10); crypto.getRandomValues(a);
+  document.getElementById(id).value = Array.from(a, n => chars[n % chars.length]).join("");
+}
+</script>
+{% endblock %}

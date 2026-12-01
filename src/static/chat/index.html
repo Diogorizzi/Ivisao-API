@@ -165,26 +165,29 @@
   #input-bar button:hover { background: var(--blue-dark); }
   #input-bar button:disabled { background: #a9c3ca; cursor: not-allowed; }
 
-  /* ---------- Name prompt modal ---------- */
-  #name-modal {
+  /* ---------- Login / troca de senha ---------- */
+  .auth-modal {
     position: fixed; inset: 0; background: rgba(15,25,29,.5);
     display: flex; align-items: center; justify-content: center; z-index: 10;
   }
-  #name-modal .card {
+  .auth-modal .card {
     background: #fff; border-radius: 12px; padding: 30px 32px; width: 100%; max-width: 340px;
   }
-  #name-modal h2 { font-size: 16px; margin-bottom: 6px; }
-  #name-modal p { font-size: 13px; color: var(--muted); margin-bottom: 18px; }
-  #name-modal input {
+  .auth-modal h2 { font-size: 16px; margin-bottom: 6px; }
+  .auth-modal p { font-size: 13px; color: var(--muted); margin-bottom: 18px; }
+  .auth-modal input {
     width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
     font-size: 14px; outline: none; margin-bottom: 14px;
   }
-  #name-modal input:focus { border-color: var(--blue); }
-  #name-modal button {
+  .auth-modal input:focus { border-color: var(--blue); }
+  .auth-modal button {
     width: 100%; background: var(--blue); color: #fff; border: none; border-radius: 8px;
     padding: 11px; font-size: 14px; font-weight: 600; cursor: pointer;
   }
-  #name-modal.hidden { display: none; }
+  .auth-modal.hidden { display: none; }
+  .auth-modal label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .auth-modal .auth-error { color: #b3261e; font-size: 13px; min-height: 18px; margin-bottom: 10px; }
+  .auth-modal .auth-cancel { background: transparent; color: var(--muted); margin-top: 8px; font-weight: 500; }
 </style>
 </head>
 <body>
@@ -197,7 +200,7 @@
   <ul id="dept-list"></ul>
   <div id="user-box">
     Conectado como <b id="user-name-label">—</b><br>
-    <a id="change-name">trocar nome</a>
+    <a id="change-pw">trocar senha</a> · <a id="logout-link">sair</a>
   </div>
 </div>
 
@@ -213,30 +216,57 @@
   </div>
 </div>
 
-<div id="name-modal">
+<div class="auth-modal hidden" id="login-modal">
   <div class="card">
-    <h2>Bem-vindo(a)</h2>
-    <p>Digite seu nome para identificar suas conversas com os assistentes.</p>
-    <input id="name-input" type="text" placeholder="Seu nome" maxlength="60">
-    <button id="name-submit">Entrar</button>
+    <h2>Instituto da Visão</h2>
+    <p>Entre com seu login e senha para falar com os assistentes do seu setor.</p>
+    <label for="login-user">Login</label>
+    <input id="login-user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <label for="login-pass">Senha</label>
+    <input id="login-pass" type="password" autocomplete="current-password">
+    <div class="auth-error" id="login-error"></div>
+    <button id="login-submit">Entrar</button>
+  </div>
+</div>
+
+<div class="auth-modal hidden" id="pw-modal">
+  <div class="card">
+    <h2 id="pw-title">Trocar senha</h2>
+    <p id="pw-sub">Digite a senha atual e escolha uma nova (mínimo 8 caracteres).</p>
+    <label for="pw-current">Senha atual</label>
+    <input id="pw-current" type="password" autocomplete="current-password">
+    <label for="pw-new">Nova senha</label>
+    <input id="pw-new" type="password" autocomplete="new-password">
+    <label for="pw-new2">Repita a nova senha</label>
+    <input id="pw-new2" type="password" autocomplete="new-password">
+    <div class="auth-error" id="pw-error"></div>
+    <button id="pw-submit">Salvar nova senha</button>
+    <button class="auth-cancel" id="pw-cancel">Cancelar</button>
   </div>
 </div>
 
 <script>
-const STORAGE_USER = "ivisao_chat_user";
-const STORAGE_SESSIONS = "ivisao_chat_sessions"; // { [agentId]: sessionId }
+const STORAGE_SESSIONS = "ivisao_chat_sessions"; // { [login]: { [agentId]: sessionId } }
 
-let userName = localStorage.getItem(STORAGE_USER) || "";
-let sessions = JSON.parse(localStorage.getItem(STORAGE_SESSIONS) || "{}");
+let me = null;            // usuário logado (/chat/api/me)
+let sessions = {};        // sessões do usuário atual: { [agentId]: sessionId }
 let agents = [];
 let activeAgent = null;
-let conversations = {}; // { [agentId]: [{role, text}] }
+let conversations = {};   // { [agentId]: [{role, text}] }
 
-const nameModal = document.getElementById("name-modal");
-const nameInput = document.getElementById("name-input");
-const nameSubmit = document.getElementById("name-submit");
+const loginModal = document.getElementById("login-modal");
+const loginUser = document.getElementById("login-user");
+const loginPass = document.getElementById("login-pass");
+const loginError = document.getElementById("login-error");
+const loginSubmit = document.getElementById("login-submit");
+const pwModal = document.getElementById("pw-modal");
+const pwCurrent = document.getElementById("pw-current");
+const pwNew = document.getElementById("pw-new");
+const pwNew2 = document.getElementById("pw-new2");
+const pwError = document.getElementById("pw-error");
+const pwSubmit = document.getElementById("pw-submit");
+const pwCancel = document.getElementById("pw-cancel");
 const userNameLabel = document.getElementById("user-name-label");
-const changeNameLink = document.getElementById("change-name");
 const deptList = document.getElementById("dept-list");
 const messagesEl = document.getElementById("messages");
 const inputEl = document.getElementById("input");
@@ -244,35 +274,111 @@ const sendBtn = document.getElementById("send-btn");
 const chatHeaderName = document.getElementById("chat-header-name");
 const chatHeaderDesc = document.getElementById("chat-header-desc");
 
-function showNameModal() {
-  nameModal.classList.remove("hidden");
-  nameInput.value = userName;
-  nameInput.focus();
+async function api(path, opts = {}) {
+  const res = await fetch(path, { credentials: "same-origin", ...opts });
+  if (res.status === 401 && !path.endsWith("/login")) { showLogin("Sessão expirada. Entre novamente."); throw new Error("Sessão expirada. Entre novamente."); }
+  return res;
 }
-function hideNameModal() { nameModal.classList.add("hidden"); }
-
-function saveUserName(name) {
-  userName = name.trim();
-  if (!userName) return;
-  localStorage.setItem(STORAGE_USER, userName);
-  userNameLabel.textContent = userName;
-  hideNameModal();
+async function postJson(path, body) {
+  const res = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, data };
 }
 
-nameSubmit.addEventListener("click", () => saveUserName(nameInput.value));
-nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") saveUserName(nameInput.value); });
-changeNameLink.addEventListener("click", showNameModal);
-
+function loadSessions() {
+  try { sessions = (JSON.parse(localStorage.getItem(STORAGE_SESSIONS) || "{}")[me.username]) || {}; }
+  catch (e) { sessions = {}; }
+}
 function persistSessions() {
-  localStorage.setItem(STORAGE_SESSIONS, JSON.stringify(sessions));
+  let all = {};
+  try { all = JSON.parse(localStorage.getItem(STORAGE_SESSIONS) || "{}"); } catch (e) {}
+  all[me.username] = sessions;
+  localStorage.setItem(STORAGE_SESSIONS, JSON.stringify(all));
 }
+
+function showLogin(message) {
+  me = null; agents = []; activeAgent = null; conversations = {};
+  pwModal.classList.add("hidden");
+  loginError.textContent = message || "";
+  loginPass.value = "";
+  loginModal.classList.remove("hidden");
+  (loginUser.value ? loginPass : loginUser).focus();
+  renderDeptList();
+  inputEl.disabled = true; sendBtn.disabled = true;
+  chatHeaderName.textContent = "Selecione um assistente"; chatHeaderDesc.textContent = "";
+  messagesEl.innerHTML = '<div class="empty-state">Entre para começar a conversar.</div>';
+}
+
+function showPwModal(forced) {
+  pwCurrent.value = pwNew.value = pwNew2.value = "";
+  pwError.textContent = "";
+  document.getElementById("pw-title").textContent = forced ? "Crie sua senha" : "Trocar senha";
+  document.getElementById("pw-sub").textContent = forced
+    ? "Você entrou com uma senha provisória. Escolha uma senha só sua (mínimo 8 caracteres) para continuar."
+    : "Digite a senha atual e escolha uma nova (mínimo 8 caracteres).";
+  pwCancel.style.display = forced ? "none" : "";
+  pwModal.classList.remove("hidden");
+  pwCurrent.focus();
+}
+
+async function startSession(user) {
+  me = user;
+  userNameLabel.textContent = me.display_name;
+  loginModal.classList.add("hidden");
+  loadSessions();
+  if (me.must_change_password) { showPwModal(true); return; }
+  pwModal.classList.add("hidden");
+  await loadAgents();
+}
+
+async function doLogin() {
+  loginError.textContent = "";
+  loginSubmit.disabled = true;
+  try {
+    const { ok, data } = await postJson("/chat/api/login", { username: loginUser.value.trim(), password: loginPass.value });
+    if (!ok) { loginError.textContent = data.detail || "Não foi possível entrar."; loginPass.value = ""; loginPass.focus(); return; }
+    await startSession(data);
+  } catch (e) { loginError.textContent = e.message; }
+  finally { loginSubmit.disabled = false; }
+}
+
+async function doChangePassword() {
+  pwError.textContent = "";
+  if (pwNew.value !== pwNew2.value) { pwError.textContent = "As duas senhas novas não são iguais."; return; }
+  pwSubmit.disabled = true;
+  try {
+    const { ok, data } = await postJson("/chat/api/password", { current: pwCurrent.value, new: pwNew.value });
+    if (!ok) { pwError.textContent = data.detail || "Não foi possível trocar a senha."; return; }
+    pwModal.classList.add("hidden");
+    me = data; userNameLabel.textContent = me.display_name;
+    if (!agents.length) await loadAgents();
+  } catch (e) { pwError.textContent = e.message; }
+  finally { pwSubmit.disabled = false; }
+}
+
+async function doLogout() {
+  try { await fetch("/chat/api/logout", { method: "POST", credentials: "same-origin" }); } catch (e) {}
+  loginUser.value = "";
+  showLogin();
+}
+
+loginSubmit.addEventListener("click", doLogin);
+loginPass.addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
+loginUser.addEventListener("keydown", (e) => { if (e.key === "Enter") loginPass.focus(); });
+pwSubmit.addEventListener("click", doChangePassword);
+pwNew2.addEventListener("keydown", (e) => { if (e.key === "Enter") doChangePassword(); });
+pwCancel.addEventListener("click", () => pwModal.classList.add("hidden"));
+document.getElementById("change-pw").addEventListener("click", () => showPwModal(false));
+document.getElementById("logout-link").addEventListener("click", doLogout);
 
 async function loadAgents() {
-  const res = await fetch("/agents");
-  agents = await res.json();
-  // Esconde o Super Admin da lista de uso diário da equipe (acesso total demais para o dia a dia)
-  agents = agents.filter(a => a.id !== "super-admin-assistant");
+  const res = await api("/agents");
+  if (!res.ok) { agents = []; renderDeptList(); return; }
+  agents = await res.json();  // o servidor só devolve os assistentes que este usuário pode usar
+  // Super Admin só aparece para quem tem acesso total
+  if (!(me && me.full_access)) agents = agents.filter(a => a.id !== "super-admin-assistant");
   renderDeptList();
+  if (!agents.length) messagesEl.innerHTML = '<div class="empty-state">Você ainda não tem nenhum assistente liberado. Fale com o administrador.</div>';
 }
 
 function displayName(agent) {
@@ -474,15 +580,19 @@ async function sendMessage() {
 
   const form = new FormData();
   form.append("message", text);
-  form.append("user_id", userName);
+  form.append("user_id", me.username);
   form.append("stream", "false");
   if (sessions[activeAgent.id]) form.append("session_id", sessions[activeAgent.id]);
 
   try {
-    const res = await fetch(`/agents/${encodeURIComponent(activeAgent.id)}/runs`, {
+    const res = await api(`/agents/${encodeURIComponent(activeAgent.id)}/runs`, {
       method: "POST",
       body: form,
     });
+    if (res.status === 403) {
+      const d = await res.json().catch(() => ({}));
+      throw new Error(d.detail || "Acesso não permitido.");
+    }
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
     if (data.session_id) {
@@ -512,12 +622,13 @@ function autoResize() {
 inputEl.addEventListener("input", autoResize);
 
 // ---------- Boot ----------
-if (userName) {
-  userNameLabel.textContent = userName;
-} else {
-  showNameModal();
-}
-loadAgents();
+(async function boot() {
+  try {
+    const res = await fetch("/chat/api/me", { credentials: "same-origin" });
+    if (res.ok) { await startSession(await res.json()); return; }
+  } catch (e) {}
+  showLogin();
+})();
 </script>
 </body>
 </html>

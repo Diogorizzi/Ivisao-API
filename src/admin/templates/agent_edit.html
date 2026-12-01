@@ -1,0 +1,237 @@
+{% extends "_layout.html" %}
+{% block title %}{{ a.name }} — {{ company_name }}{% endblock %}
+{% block content %}
+<style>
+  .alert-ok { background: #14532d33; border: 1px solid #22c55e55; color: #86efac; padding: 12px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; }
+  .alert-warn { background: #78350f33; border: 1px solid #f59e0b55; color: #fde68a; padding: 12px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; }
+  .alert-error { margin-bottom: 16px; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 980px) { .cols { grid-template-columns: 1fr; } }
+  .card h2 { font-size: 15px; margin-bottom: 12px; color: #f1f5f9; }
+  .card + .card { margin-top: 18px; }
+  .field { margin-bottom: 14px; }
+  .field label.lbl { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 5px; }
+  .hint { font-size: 11px; color: #64748b; margin-top: 4px; }
+  textarea.input { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; line-height: 1.5; min-height: 380px; resize: vertical; }
+  select.input { appearance: auto; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #cbd5e1; margin: 4px 0; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+  .diff { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: #0f172a; border-radius: 8px; padding: 10px 12px; margin-top: 8px; max-height: 260px; overflow: auto; }
+  .diff div { padding: 1px 0; white-space: pre-wrap; }
+  .diff .add { color: #86efac; } .diff .del { color: #fca5a5; text-decoration: line-through; opacity: .85; }
+  details.d summary { cursor: pointer; color: #3b82f6; font-size: 12px; }
+  .out { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px; font-size: 13px; white-space: pre-wrap; margin-top: 10px; max-height: 320px; overflow: auto; }
+  .res { border: 1px solid #334155; border-radius: 8px; padding: 10px 12px; margin-top: 8px; font-size: 12.5px; }
+  .res.ok { border-color: #22c55e66; } .res.bad { border-color: #ef444466; }
+  .res .q { font-weight: 600; color: #f1f5f9; margin-bottom: 3px; }
+  .res .why { color: #fca5a5; margin-top: 3px; }
+  .res details { margin-top: 5px; } .res details summary { cursor: pointer; color: #3b82f6; font-size: 11.5px; }
+  .res .ans { white-space: pre-wrap; color: #cbd5e1; margin-top: 6px; max-height: 220px; overflow: auto; }
+  .tbl-small td, .tbl-small th { padding: 8px 10px; font-size: 12.5px; }
+  .inline { display: inline; }
+  .btn[disabled] { opacity: .5; cursor: wait; }
+  .status-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .audit li { font-size: 12px; color: #94a3b8; padding: 3px 0; list-style: none; }
+</style>
+
+{% set w = a.working %}
+<div class="breadcrumb"><a href="/admin/agents">Agentes</a> › {{ a.name }}</div>
+<div class="page-header">
+  <div>
+    <h1>{{ a.name }}</h1>
+    <div class="status-row">
+      {% if a.status == 'archived' %}<span class="badge badge-gray">Arquivado</span>
+      {% elif a.published_version == 0 %}<span class="badge badge-amber">Nunca publicado</span>
+      {% else %}<span class="badge badge-green">No ar — versão {{ a.published_version }}</span>{% endif %}
+      {% if a.draft %}<span class="badge badge-amber">{% if a.published_version %}Rascunho pendente{% else %}Rascunho{% endif %}</span>{% endif %}
+    </div>
+  </div>
+</div>
+
+{% if msg %}<div class="alert-ok">{{ msg }}</div>{% endif %}
+{% if err %}<div class="alert alert-error">{{ err }}</div>{% endif %}
+{% if a.draft %}<div class="alert-warn">Você está editando um <b>rascunho</b>. {% if a.published_version %}O que está no ar continua sendo a versão {{ a.published_version }} até você publicar.{% else %}O agente só aparece no chat depois de publicado.{% endif %}</div>{% endif %}
+
+<div class="cols">
+  <!-- COLUNA ESQUERDA: edição -->
+  <div>
+    <form class="card" method="post" action="/admin/agents/{{ a.slug | urlencode }}/draft">
+      <div class="card-body">
+        <h2>Prompt e configuração</h2>
+        <div class="field"><label class="lbl">Descrição</label>
+          <input class="input" name="description" value="{{ w.description }}" maxlength="200"></div>
+        <div class="row3">
+          <div class="field"><label class="lbl">Setor</label>
+            <select class="input" name="department">
+              <option value="" {% if not w.department %}selected{% endif %}>Nenhum (acesso total)</option>
+              {% for d in departments %}<option value="{{ d.slug }}" {% if w.department == d.slug %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+            </select></div>
+          <div class="field" style="grid-column: span 2"><label class="lbl">Modelo</label>
+            <input class="input" name="model" list="models" value="{{ w.model or '' }}">
+            <datalist id="models">{% for m in model_options %}<option value="{{ m }}">{% endfor %}</datalist>
+            <div class="hint">Formato provedor:modelo. Se o modelo não existir, o painel recusa na hora de publicar.</div></div>
+        </div>
+        <div class="field"><label class="lbl">Prompt (instruções do agente)</label>
+          <textarea class="input" name="instructions">{{ a.instructions_text }}</textarea>
+          <div class="hint">Separe cada instrução com uma linha em branco. Use {{ '{{company_name}}' }} para o nome da clínica.</div></div>
+        <div class="row3">
+          <div class="field"><label class="lbl">Documentos por busca</label>
+            <input class="input" type="number" min="1" max="20" name="num_documents" value="{{ w.features.num_documents }}"></div>
+          <div class="field"><label class="lbl">Mensagens de histórico</label>
+            <input class="input" type="number" min="0" max="50" name="num_history_runs" value="{{ w.features.num_history_runs }}"></div>
+          <div class="field"><label class="lbl">Ferramentas</label>
+            {% for t in tools %}<label class="check"><input type="checkbox" name="tools" value="{{ t }}" {% if t in (w.tools | map(attribute='name') | list) %}checked{% endif %}> {{ t }}</label>{% endfor %}</div>
+        </div>
+        <label class="check"><input type="checkbox" name="rag" value="1" {% if w.features.rag %}checked{% endif %}> Consultar a base de documentos do setor</label>
+        <label class="check"><input type="checkbox" name="memory" value="1" {% if w.features.memory %}checked{% endif %}> Lembrar preferências de cada usuário (memória)</label>
+        <label class="check"><input type="checkbox" name="web_search" value="1" {% if w.features.web_search %}checked{% endif %}> Pesquisar na internet</label>
+        <div class="actions"><button class="btn btn-primary" type="submit">Salvar rascunho</button></div>
+      </div>
+    </form>
+
+    {% if a.draft and a.draft_diff %}
+    <div class="card"><div class="card-body">
+      <h2>O que muda em relação ao que está no ar</h2>
+      <div class="diff">{% for r in a.draft_diff %}<div class="{{ r.k }}">{{ '+ ' if r.k == 'add' else '− ' }}{{ r.t }}</div>{% endfor %}</div>
+    </div></div>
+    {% endif %}
+
+    <div class="card"><div class="card-body">
+      <h2>Histórico de versões</h2>
+      {% if a.versions %}
+      <div class="table-wrap"><table class="tbl-small">
+        <thead><tr><th>Versão</th><th>Quando</th><th>Nota</th><th></th></tr></thead><tbody>
+        {% for v in a.versions %}
+        <tr>
+          <td>v{{ v.version }}{% if v.version == a.published_version and a.status == 'active' %} <span class="badge badge-green">no ar</span>{% endif %}</td>
+          <td class="meta-cell">{{ v.created_at | local }}</td>
+          <td>{{ v.note }}
+            {% if v.diff %}<details class="d"><summary>Ver o que mudou</summary>
+              <div class="diff">{% for r in v.diff %}<div class="{{ r.k }}">{{ '+ ' if r.k == 'add' else '− ' }}{{ r.t }}</div>{% endfor %}</div></details>{% endif %}</td>
+          <td>{% if v.version != a.published_version %}
+            <form class="inline" method="post" action="/admin/agents/{{ a.slug | urlencode }}/rollback/{{ v.version }}"
+                  onsubmit="return confirm('Voltar para o conteúdo da versão {{ v.version }}? Ele entra no ar agora, como uma versão nova.')">
+              <button class="btn btn-ghost" type="submit">Voltar para esta</button></form>{% endif %}</td>
+        </tr>{% endfor %}
+      </tbody></table></div>
+      {% else %}<div class="meta-cell">Ainda não há versões publicadas.</div>{% endif %}
+    </div></div>
+  </div>
+
+  <!-- COLUNA DIREITA: teste e publicação -->
+  <div>
+    <div class="card"><div class="card-body">
+      <h2>1. Conversar com o rascunho</h2>
+      <div class="hint" style="margin-bottom:8px">Usa o prompt que está salvo no rascunho (ou o que está no ar, se não houver rascunho). Não grava conversa nem memória.</div>
+      <textarea class="input" id="try-msg" style="min-height:70px" placeholder="Faça uma pergunta como um usuário faria"></textarea>
+      <div class="actions"><button class="btn btn-ghost" id="try-btn" type="button">Perguntar</button></div>
+      <div class="out" id="try-out" hidden></div>
+    </div></div>
+
+    <div class="card"><div class="card-body">
+      <h2>2. Perguntas-teste</h2>
+      <div class="hint" style="margin-bottom:8px">Perguntas que o agente precisa acertar. “Deve conter” e “não deve conter” são trechos que a resposta tem ou não pode ter (um por linha).</div>
+      {% for t in a.tests %}
+      <div class="res"><div class="q">{{ t.question }}</div>
+        {% if t.must_include %}<div class="meta-cell">Deve conter: {{ t.must_include | join(' · ') }}</div>{% endif %}
+        {% if t.must_not_include %}<div class="meta-cell">Não deve conter: {{ t.must_not_include | join(' · ') }}</div>{% endif %}
+        <form class="inline" method="post" action="/admin/agents/{{ a.slug | urlencode }}/tests/{{ t.id }}/delete"><button class="btn btn-ghost" style="margin-top:6px;padding:3px 10px" type="submit">Remover</button></form>
+      </div>{% endfor %}
+      <form method="post" action="/admin/agents/{{ a.slug | urlencode }}/tests" style="margin-top:12px">
+        <div class="field"><label class="lbl">Nova pergunta</label><input class="input" name="question" required></div>
+        <div class="row3" style="grid-template-columns:1fr 1fr">
+          <div class="field"><label class="lbl">Deve conter</label><textarea class="input" name="must_include" style="min-height:60px"></textarea></div>
+          <div class="field"><label class="lbl">Não deve conter</label><textarea class="input" name="must_not_include" style="min-height:60px"></textarea></div>
+        </div>
+        <button class="btn btn-ghost" type="submit">Adicionar pergunta-teste</button>
+      </form>
+      <div class="actions" style="margin-top:14px">
+        <button class="btn btn-primary" id="tests-btn" type="button" {% if not a.draft or not a.tests %}disabled title="Salve um rascunho e cadastre perguntas"{% endif %}>Rodar testes no rascunho</button>
+        <span class="hint" id="tests-status"></span>
+      </div>
+      <div id="tests-out">
+        {% if a.draft_test %}
+          <div class="hint" style="margin-top:10px">Último teste do rascunho ({{ a.draft_test.at | local }}): {{ a.draft_test.passed }} de {{ a.draft_test.total }} passaram.</div>
+          {% for r in a.draft_test.results %}
+          <div class="res {{ 'bad' if r.fails else 'ok' }}"><div class="q">{{ '✗' if r.fails else '✓' }} {{ r.question }}</div>
+            {% for f in r.fails %}<div class="why">{{ f }}</div>{% endfor %}
+            <details><summary>Ver resposta</summary><div class="ans">{{ r.answer }}</div></details></div>
+          {% endfor %}
+        {% endif %}
+      </div>
+    </div></div>
+
+    <div class="card"><div class="card-body">
+      <h2>3. Publicar</h2>
+      {% if not a.draft %}
+        <div class="hint">Não há rascunho para publicar. Salve alterações na coluna ao lado.</div>
+      {% else %}
+        <form method="post" action="/admin/agents/{{ a.slug | urlencode }}/publish">
+          <div class="field"><label class="lbl">Nota da versão (opcional)</label>
+            <input class="input" name="note" maxlength="200" placeholder="Ex.: ajustei o tom e incluí o mapa dos documentos"></div>
+          {% if a.tests %}
+            {% if not a.draft_test %}<div class="alert-warn">Os testes ainda não rodaram neste rascunho.</div>
+            {% elif a.draft_test.failed %}<div class="alert-warn">{{ a.draft_test.failed }} teste(s) falharam.</div>{% endif %}
+            {% if not a.draft_test or a.draft_test.failed %}<label class="check"><input type="checkbox" name="force" value="1"> Publicar mesmo assim</label>{% endif %}
+          {% else %}<div class="hint">Este agente não tem perguntas-teste. Cadastre algumas para publicar com segurança.</div>{% endif %}
+          <div class="actions"><button class="btn btn-primary" type="submit"
+            onclick="return confirm('Publicar agora? As próximas conversas já usam este prompt.')">Publicar agora</button></div>
+        </form>
+        <form method="post" action="/admin/agents/{{ a.slug | urlencode }}/discard" style="margin-top:10px"
+              onsubmit="return confirm('Descartar o rascunho? As alterações não publicadas serão perdidas.')">
+          <button class="btn btn-ghost" type="submit">Descartar rascunho</button></form>
+      {% endif %}
+    </div></div>
+
+    <div class="card"><div class="card-body">
+      <h2>Situação do agente</h2>
+      {% if a.status == 'archived' %}
+        <div class="hint" style="margin-bottom:8px">Arquivado: fora do ar e fora do chat. O histórico fica guardado.</div>
+        <form method="post" action="/admin/agents/{{ a.slug | urlencode }}/unarchive"><button class="btn btn-ghost" type="submit">Reativar agente</button></form>
+      {% else %}
+        <div class="hint" style="margin-bottom:8px">Arquivar tira o agente do ar e do chat sem apagar o histórico. Dá para reativar depois.</div>
+        <form method="post" action="/admin/agents/{{ a.slug | urlencode }}/archive"
+              onsubmit="return confirm('Arquivar este agente? Ele sai do chat agora.')"><button class="btn btn-danger" type="submit">Arquivar agente</button></form>
+      {% endif %}
+      {% if audit %}<ul class="audit" style="margin-top:14px">{% for r in audit %}<li>{{ r.ts | local }} · {{ r.action }}{% if r.detail %} · {{ r.detail }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+    </div></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var base = "/admin/agents/{{ a.slug | urlencode }}";
+  function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
+  async function post(path, body) {
+    var r = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}), credentials: "same-origin" });
+    var d = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw new Error(d.detail || ("Erro " + r.status));
+    return d;
+  }
+  var tryBtn = document.getElementById("try-btn");
+  tryBtn.addEventListener("click", async function () {
+    var msg = document.getElementById("try-msg").value.trim(); if (!msg) return;
+    var out = document.getElementById("try-out"); out.hidden = false; out.textContent = "Pensando…"; tryBtn.disabled = true;
+    try { out.textContent = (await post("/try", { message: msg })).answer; } catch (e) { out.textContent = e.message; }
+    tryBtn.disabled = false;
+  });
+  var tb = document.getElementById("tests-btn");
+  tb.addEventListener("click", async function () {
+    var st = document.getElementById("tests-status"), out = document.getElementById("tests-out");
+    tb.disabled = true; st.textContent = "Rodando… pode levar um minuto.";
+    try {
+      var d = await post("/run-tests");
+      out.textContent = "";
+      out.appendChild(el("div", "hint", d.passed + " de " + d.total + " passaram. Recarregando…"));
+      d.results.forEach(function (r) {
+        var b = el("div", "res " + (r.fails.length ? "bad" : "ok")); b.appendChild(el("div", "q", (r.fails.length ? "✗ " : "✓ ") + r.question));
+        r.fails.forEach(function (f) { b.appendChild(el("div", "why", f)); });
+        out.appendChild(b);
+      });
+      setTimeout(function () { location.reload(); }, 1500);
+    } catch (e) { st.textContent = e.message; tb.disabled = false; }
+  });
+})();
+</script>
+{% endblock %}

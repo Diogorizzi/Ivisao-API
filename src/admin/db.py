@@ -27,6 +27,7 @@ class KnowledgeDocument:
     chroma_ids: Optional[str] = None  # JSON array string
     uploaded_at: Optional[str] = None
     indexed_at: Optional[str] = None
+    replaces_id: Optional[str] = None  # substituição em andamento: o documento antigo só sai quando este for indexado
 
     def chroma_ids_list(self) -> List[str]:
         if self.chroma_ids:
@@ -80,12 +81,38 @@ def get_documents_by_department(department: str) -> List[KnowledgeDocument]:
 def get_document_by_filename(department: str, filename: str) -> Optional[KnowledgeDocument]:
     with _conn() as conn:
         row = conn.execute(
-            "SELECT * FROM knowledge_documents WHERE department = ? AND filename = ?",
+            "SELECT * FROM knowledge_documents WHERE department = ? AND filename = ? "
+            "ORDER BY (replaces_id IS NULL) DESC, uploaded_at ASC",
             (department, filename),
         ).fetchone()
     if not row:
         return None
     return KnowledgeDocument(**dict(row))
+
+
+def get_all_documents() -> List[KnowledgeDocument]:
+    with _conn() as conn:
+        rows = conn.execute("SELECT * FROM knowledge_documents ORDER BY department, filename").fetchall()
+    return [KnowledgeDocument(**dict(r)) for r in rows]
+
+
+def get_pending_by_filename(department: str, filename: str) -> Optional[KnowledgeDocument]:
+    """Documento desse nome ainda sendo lido/indexado (impede duas trocas ao mesmo tempo)."""
+    with _conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM knowledge_documents WHERE department = ? AND filename = ? "
+            "AND status IN ('pending', 'processing')", (department, filename)).fetchone()
+    return KnowledgeDocument(**dict(row)) if row else None
+
+
+def set_replaces(doc_id: str, old_id: Optional[str]) -> None:
+    with _conn() as conn:
+        conn.execute("UPDATE knowledge_documents SET replaces_id = ? WHERE id = ?", (old_id, doc_id))
+
+
+def set_file_path(doc_id: str, file_path: str) -> None:
+    with _conn() as conn:
+        conn.execute("UPDATE knowledge_documents SET file_path = ? WHERE id = ?", (file_path, doc_id))
 
 
 def count_by_department() -> dict:
@@ -168,6 +195,9 @@ def ensure_knowledge_documents_table() -> None:
                 indexed_at  TEXT
             )
         """)
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(knowledge_documents)")]
+        if "replaces_id" not in cols:
+            conn.execute("ALTER TABLE knowledge_documents ADD COLUMN replaces_id TEXT")
 
 
 def ensure_departments_table() -> None:

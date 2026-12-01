@@ -68,3 +68,11 @@ memory_bank/
 
 # Git worktrees
 .worktrees/
+
+# Backups da base de documentos e do banco
+backups/
+*.bak*
+
+# Fichas geradas (Word/PDF) ficam fora do repositório
+config/prompts_draft/*.docx
+config/prompts_draft/*.pdf

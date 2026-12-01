@@ -1,0 +1,140 @@
+{% extends "_layout.html" %}
+{% block title %}Base de documentos — {{ company_name }}{% endblock %}
+{% block content %}
+<style>
+  .alert-ok { background: #14532d33; border: 1px solid #22c55e55; color: #86efac; padding: 12px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; }
+  .alert-error { margin-bottom: 16px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 26px; }
+  .kpi { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px 16px; }
+  .kpi .l { font-size: 12px; color: #64748b; } .kpi .v { font-size: 24px; font-weight: 700; color: #f1f5f9; margin-top: 2px; }
+  .kpi .s { font-size: 11px; color: #64748b; margin-top: 2px; word-break: break-all; }
+  h2.sec { font-size: 16px; color: #f1f5f9; margin: 30px 0 6px; }
+  p.sec-sub { font-size: 13px; color: #94a3b8; margin-bottom: 12px; max-width: 80ch; }
+  .issue { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 12px 16px; margin-bottom: 8px; display: flex; gap: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+  .issue .t { font-size: 13.5px; color: #f1f5f9; } .issue .d { font-size: 12px; color: #94a3b8; margin-top: 2px; max-width: 70ch; }
+  .good { background: #14532d33; border: 1px solid #22c55e55; color: #86efac; padding: 14px 16px; border-radius: 10px; font-size: 14px; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #cbd5e1; margin: 4px 0; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  select.input { appearance: auto; width: auto; min-width: 180px; }
+  .inline { display: inline; }
+  .hit { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 10px 12px; margin-top: 8px; font-size: 12.5px; }
+  .hit b { color: #f1f5f9; } .hit .m { color: #64748b; font-size: 11px; margin: 2px 0 4px; } .hit .x { white-space: pre-wrap; color: #cbd5e1; max-height: 140px; overflow: auto; }
+  .tbl-small td, .tbl-small th { padding: 9px 12px; font-size: 12.5px; }
+  .audit li { font-size: 12px; color: #94a3b8; padding: 4px 0; list-style: none; border-bottom: 1px solid #1e293b; }
+  .btn[disabled] { opacity: .5; cursor: wait; }
+</style>
+
+<div class="page-header"><div>
+  <h1>Base de documentos</h1>
+  <div class="subtitle">Saúde da base vetorial, backups e teste de busca. Para enviar ou apagar documentos, abra o setor na página inicial.</div>
+</div></div>
+
+{% if msg %}<div class="alert-ok">{{ msg }}</div>{% endif %}
+{% if err %}<div class="alert alert-error">{{ err }}</div>{% endif %}
+
+<div class="kpis">
+  <div class="kpi"><div class="l">Documentos</div><div class="v">{{ report.docs }}</div></div>
+  <div class="kpi"><div class="l">Trechos pesquisáveis</div><div class="v">{{ report.vectors }}</div><div class="s">{{ report.referenced }} ligados a documentos</div></div>
+  <div class="kpi"><div class="l">Modelo de embeddings</div><div class="v" style="font-size:15px;padding-top:6px">{{ report.embedding.model }}</div><div class="s">{{ report.embedding.dims }} dimensões, travado: não mistura modelos</div></div>
+  <div class="kpi"><div class="l">Problemas encontrados</div><div class="v" style="color: {{ '#22c55e' if not report.issues else '#f59e0b' }}">{{ report.issues | length }}</div><div class="s">verificado {{ report.at | local }}</div></div>
+</div>
+
+<h2 class="sec">Saúde da base</h2>
+<p class="sec-sub">A verificação compara o cadastro de documentos com o que existe de fato na base vetorial. O que é seguro corrigir pode ser corrigido aqui; o resto aparece com a orientação.</p>
+{% if not report.issues %}
+  <div class="good">Tudo certo: todos os documentos têm seus trechos, não há trechos soltos e nenhuma indexação está presa.</div>
+{% else %}
+  {% for it in report.issues %}
+  <div class="issue">
+    <div><span class="badge {{ 'badge-red' if it.severity == 'erro' else 'badge-amber' }}">{{ 'Erro' if it.severity == 'erro' else 'Aviso' }}</span>
+      <span class="t">{{ it.title }}</span>{% if it.detail %}<div class="d">{{ it.detail }}</div>{% endif %}</div>
+    {% if it.kind in ('missing', 'stuck') and it.doc_id %}
+      <button class="btn btn-ghost" type="button" onclick="reindex('{{ it.sector }}','{{ it.doc_id }}', this)">Reindexar</button>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% set fixable = report.issues | selectattr('fixable') | list %}
+  {% if fixable %}
+  <form method="post" action="/admin/base/fix" style="margin-top:14px" onsubmit="return confirm('Aplicar as correções marcadas? Trechos órfãos são guardados em backup antes de sair.')">
+    {% if report.issues | selectattr('kind', 'equalto', 'orphans') | list %}<label class="check"><input type="checkbox" name="kinds" value="orphans" checked> Remover trechos sem documento dono (fica um backup deles)</label>{% endif %}
+    {% if report.issues | selectattr('kind', 'equalto', 'half_swap') | list %}<label class="check"><input type="checkbox" name="kinds" value="half_swap" checked> Concluir trocas de versão que ficaram pela metade (guarda backup da versão antiga)</label>{% endif %}
+    {% if report.issues | selectattr('kind', 'equalto', 'stuck') | list %}<label class="check"><input type="checkbox" name="kinds" value="stuck" checked> Marcar indexações presas como erro e descartar arquivos temporários</label>{% endif %}
+    <div class="row" style="margin-top:10px"><button class="btn btn-primary" type="submit">Corrigir o que é seguro</button></div>
+  </form>
+  {% endif %}
+{% endif %}
+
+<h2 class="sec">Por setor</h2>
+<div class="table-wrap"><table class="tbl-small">
+  <thead><tr><th>Setor</th><th>Documentos</th><th>Trechos</th></tr></thead><tbody>
+  {% for name, p in report.per_sector.items() %}<tr><td>{{ name }}</td><td>{{ p.docs }}</td><td>{{ p.chunks }}</td></tr>{% endfor %}
+</tbody></table></div>
+
+<h2 class="sec">Backups</h2>
+<p class="sec-sub">Cada backup guarda os trechos (com embeddings), o cadastro e os arquivos originais. O sistema faz backup sozinho antes de apagar um documento ou um setor, e ao substituir um documento (guarda a versão anterior). Os {{ auto_keep }} automáticos mais recentes são mantidos; os manuais ficam até você excluir.</p>
+<form method="post" action="/admin/base/backup" style="margin-bottom:14px"><button class="btn btn-primary" type="submit">Criar backup agora (todos os setores)</button></form>
+{% if backups %}
+<div class="table-wrap"><table class="tbl-small">
+  <thead><tr><th>Quando</th><th>Tipo</th><th>Motivo</th><th>Conteúdo</th><th>Tamanho</th><th></th></tr></thead><tbody>
+  {% for b in backups %}
+  <tr>
+    <td class="meta-cell">{{ b.created_at | local }}</td>
+    <td>{% if b.auto %}<span class="badge badge-gray">automático</span>{% else %}<span class="badge badge-green">manual</span>{% endif %}</td>
+    <td>{{ b.reason }}</td>
+    <td class="meta-cell">{% if b.scope == 'orphans' %}trechos órfãos{% else %}{% for s in b.sectors %}{{ s.display_name }} ({{ s.docs }} doc, {{ s.chunks }} trechos){% if not loop.last %}<br>{% endif %}{% endfor %}{% endif %}</td>
+    <td class="meta-cell">{{ b.size_bytes | size }}</td>
+    <td>
+      {% if b.scope != 'orphans' %}
+      <form class="inline" method="post" action="/admin/base/backup/{{ b.id }}/restore"
+            onsubmit="return confirm('{% if b.scope == 'sector' %}Restaurar: o setor escolhido volta a ser exatamente como neste backup (um backup do estado atual é guardado antes).{% else %}Restaurar os documentos deste backup, sem mexer nos outros do setor.{% endif %} Continuar?')">
+        {% if b.sectors | length > 1 %}
+          <select class="input" name="slug" style="min-width:150px;padding:5px 8px">{% for s in b.sectors %}<option value="{{ s.slug }}">{{ s.display_name }}</option>{% endfor %}</select>
+        {% endif %}
+        <button class="btn btn-ghost" type="submit">Restaurar</button>
+      </form>{% endif %}
+      <form class="inline" method="post" action="/admin/base/backup/{{ b.id }}/delete" onsubmit="return confirm('Excluir este backup para sempre?')"><button class="btn btn-ghost" type="submit">Excluir</button></form>
+    </td>
+  </tr>{% endfor %}
+</tbody></table></div>
+{% else %}<div class="meta-cell">Nenhum backup ainda.</div>{% endif %}
+
+<h2 class="sec">Testar a busca</h2>
+<p class="sec-sub">Mostra os trechos que o agente do setor receberia para uma pergunta, com a distância (menor = mais parecido). Útil para ver se um documento novo foi encontrado antes de culpar o prompt.</p>
+<div class="row">
+  <select class="input" id="s-sector">{% for s in sectors %}<option value="{{ s.slug }}">{{ s.name }}</option>{% endfor %}</select>
+  <input class="input" id="s-query" style="flex:1;min-width:240px" placeholder="Pergunta como o usuário faria">
+  <button class="btn btn-primary" id="s-btn" type="button">Buscar</button>
+</div>
+<div id="s-out"></div>
+
+{% if audit %}<h2 class="sec">Atividade recente</h2><ul class="audit">
+  {% for r in audit %}<li><b>{{ r.ts | local }}</b> · {{ r.action }} · {{ r.target }}{% if r.detail %} · {{ r.detail }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+
+<script>
+function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
+async function reindex(sector, id, btn) {
+  btn.disabled = true; btn.textContent = "Reindexando…";
+  try {
+    var r = await fetch("/admin/" + encodeURIComponent(sector) + "/docs/" + encodeURIComponent(id) + "/reindex", { method: "POST", credentials: "same-origin" });
+    var d = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw new Error(d.detail || ("Erro " + r.status));
+    btn.textContent = "Em andamento… recarregue em instantes";
+  } catch (e) { btn.textContent = e.message; }
+}
+document.getElementById("s-btn").addEventListener("click", async function () {
+  var out = document.getElementById("s-out"), b = this; out.textContent = ""; b.disabled = true;
+  try {
+    var r = await fetch("/admin/base/search", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+      body: JSON.stringify({ slug: document.getElementById("s-sector").value, query: document.getElementById("s-query").value }) });
+    var d = await r.json();
+    if (!r.ok) throw new Error(d.detail || ("Erro " + r.status));
+    if (!d.results.length) out.appendChild(el("div", "meta-cell", "Nada encontrado neste setor."));
+    d.results.forEach(function (h) {
+      var c = el("div", "hit"); c.appendChild(el("b", null, h.file));
+      c.appendChild(el("div", "m", "trecho " + h.chunk + " · distância " + h.distance)); c.appendChild(el("div", "x", h.text)); out.appendChild(c);
+    });
+  } catch (e) { out.appendChild(el("div", "alert alert-error", e.message)); }
+  b.disabled = false;
+});
+</script>
+{% endblock %}

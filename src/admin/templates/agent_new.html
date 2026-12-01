@@ -1,0 +1,37 @@
+{% extends "_layout.html" %}
+{% block title %}Novo agente — {{ company_name }}{% endblock %}
+{% block content %}
+<style>
+  .field { margin-bottom: 16px; }
+  .field label.lbl { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 5px; }
+  .hint { font-size: 11px; color: #64748b; margin-top: 4px; }
+  .alert-error { margin-bottom: 16px; }
+  select.input { appearance: auto; }
+</style>
+<div class="breadcrumb"><a href="/admin/agents">Agentes</a> › Novo agente</div>
+<div class="page-header"><div><h1>Novo agente</h1>
+  <div class="subtitle">Ele nasce como rascunho: só entra no chat depois de testado e publicado.</div></div></div>
+{% if err %}<div class="alert alert-error">{{ err }}</div>{% endif %}
+<div class="card" style="max-width:640px"><div class="card-body">
+  <form method="post" action="/admin/agents/new" autocomplete="off">
+    <div class="field"><label class="lbl">Nome do agente</label>
+      <input class="input" name="name" required maxlength="60" placeholder="Ex.: Ouvidoria Assistant">
+      <div class="hint">O nome vira o endereço do agente e não pode ser trocado depois. Termine com “Assistant” para seguir o padrão dos outros.</div></div>
+    <div class="field"><label class="lbl">Setor (decide de onde ele busca documentos e quem pode usá-lo)</label>
+      <select class="input" name="department">
+        <option value="">Nenhum — todos os setores (só acesso total)</option>
+        {% for d in departments %}<option value="{{ d.slug }}">{{ d.name }}</option>{% endfor %}
+      </select>
+      <div class="hint">O setor precisa existir na página inicial do admin. Crie o setor antes, se for novo.</div></div>
+    <div class="field"><label class="lbl">Começar de</label>
+      <select class="input" name="copy_from">
+        <option value="">Modelo em branco (prompt básico)</option>
+        {% for a in agents %}{% if a.published_version %}<option value="{{ a.slug }}">Cópia de {{ a.name }}</option>{% endif %}{% endfor %}
+      </select></div>
+    <div class="field"><label class="lbl">Descrição (opcional)</label>
+      <input class="input" name="description" maxlength="200" placeholder="Uma frase sobre o que o agente faz"></div>
+    <button class="btn btn-primary" type="submit">Criar rascunho</button>
+    <a class="btn btn-ghost" href="/admin/agents">Cancelar</a>
+  </form>
+</div></div>
+{% endblock %}

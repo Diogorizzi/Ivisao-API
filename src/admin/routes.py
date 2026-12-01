@@ -201,8 +201,16 @@ async def delete_sector(
     if dept.is_system:
         raise HTTPException(status_code=403, detail="Setor do sistema não pode ser removido")
 
-    # Remove todos os documentos do setor (ChromaDB + disco + DB)
+    # Remove todos os documentos do setor (ChromaDB + disco + DB), depois de guardar um backup do setor inteiro
     docs = admin_db.get_documents_by_department(dept.display_name)
+    if docs:
+        from src.agents import store as _agent_store
+        from src.knowledge import safety
+        try:
+            safety.create_backup(f"antes de apagar o setor {dept.display_name}", auto=True, slugs=[slug])
+        except Exception as e:
+            print(f"[Admin] Backup antes de apagar o setor falhou ({e}); apagando mesmo assim")
+        _agent_store.audit("base.apagar_setor", slug, f"{len(docs)} documento(s)")
     for doc in docs:
         _delete_document_data(doc)
 
@@ -277,12 +285,22 @@ async def upload_document(
     if existing and not replace:
         return {"conflict": True, "doc_id": existing.id, "filename": safe_filename}
 
+    # Troca segura: o documento antigo continua valendo até o novo ser indexado com sucesso.
+    replacing = None
     if existing and replace:
-        _delete_document_data(existing)
+        if admin_db.get_pending_by_filename(display_name, safe_filename):
+            raise HTTPException(status_code=409, detail="Este documento ainda está sendo processado. Aguarde terminar para substituir.")
+        replacing = existing
 
     dept_dir = RAG_DATA_DIR / dept.capitalize()
     dept_dir.mkdir(parents=True, exist_ok=True)
-    file_path = dept_dir / safe_filename
+    if replacing:
+        import uuid as _uuid
+        stage_dir = dept_dir / ".staging"
+        stage_dir.mkdir(parents=True, exist_ok=True)
+        file_path = stage_dir / f"{_uuid.uuid4().hex[:8]}_{safe_filename}"
+    else:
+        file_path = dept_dir / safe_filename
 
     # Guard: resolved path must stay inside dept_dir (defence-in-depth).
     if not file_path.resolve().is_relative_to(dept_dir.resolve()):
@@ -307,9 +325,43 @@ async def upload_document(
         file_size=len(content),
         file_type=ext,
     )
+    if replacing:
+        admin_db.set_replaces(doc.id, replacing.id)
 
     background_tasks.add_task(process_document, doc.id)
     return {"doc_id": doc.id, "filename": safe_filename, "status": "pending"}
+
+
+@router.post("/{dept}/docs/{doc_id}/reindex")
+async def reindex_document(
+    dept: str,
+    doc_id: str,
+    background_tasks: BackgroundTasks,
+    admin: str = Depends(get_current_admin),
+):
+    """Reindexa um documento a partir do arquivo guardado, com a mesma troca segura de um upload."""
+    departments = _load_departments()
+    if dept not in departments:
+        raise HTTPException(status_code=404, detail="Departamento não encontrado")
+    old = admin_db.get_document(doc_id)
+    if not old or old.department != departments[dept]:
+        raise HTTPException(status_code=404, detail="Documento não encontrado")
+    src = Path(old.file_path)
+    if not src.is_file():
+        raise HTTPException(status_code=404, detail="O arquivo original não está mais no disco. Envie o arquivo de novo.")
+    if admin_db.get_pending_by_filename(old.department, old.filename):
+        raise HTTPException(status_code=409, detail="Este documento ainda está sendo processado.")
+    import shutil as _shutil
+    import uuid as _uuid
+    stage_dir = RAG_DATA_DIR / dept.capitalize() / ".staging"
+    stage_dir.mkdir(parents=True, exist_ok=True)
+    staged = stage_dir / f"{_uuid.uuid4().hex[:8]}_{old.filename}"
+    _shutil.copy2(src, staged)
+    doc = admin_db.create_document(department=old.department, filename=old.filename, file_path=str(staged),
+                                   file_size=staged.stat().st_size, file_type=old.file_type or "")
+    admin_db.set_replaces(doc.id, old.id)
+    background_tasks.add_task(process_document, doc.id)
+    return {"doc_id": doc.id, "filename": old.filename, "status": "pending"}
 
 
 # ---------------------------------------------------------------------------
@@ -330,7 +382,14 @@ async def delete_document(
     if not doc:
         raise HTTPException(status_code=404, detail="Documento não encontrado")
 
+    from src.agents import store as _agent_store
+    from src.knowledge import safety
+    try:
+        safety.create_backup(f"antes de apagar {doc.filename}", auto=True, docs=[doc])
+    except Exception as e:  # um documento já quebrado não pode ficar impossível de apagar
+        print(f"[Admin] Backup antes de apagar falhou ({e}); apagando mesmo assim")
     _delete_document_data(doc)
+    _agent_store.audit("base.apagar_documento", dept, doc.filename)
     return {"ok": True}
 
 
