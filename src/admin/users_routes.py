@@ -15,6 +15,7 @@ from fastapi.templating import Jinja2Templates
 
 from src.admin import db as admin_db
 from src.admin.auth import hash_password
+from src.agents import store as agent_store
 from src.chat_auth import auth as chat_auth
 from src.chat_auth import db as chat_db
 from src.chat_auth.access import PUBLIC_DEPARTMENT
@@ -58,8 +59,11 @@ async def users_page(request: Request, msg: str = "", err: str = ""):
             "sector_names": [names.get(s, s) for s in sorted(u.slugs)],
             "last_login": _local(u.last_login),
         })
+    requests = [{"user_id": r["user_id"], "username": r["username"], "display_name": r["display_name"],
+                 "when": _local(r["requested_at"])} for r in chat_db.password_requests()]
     return templates.TemplateResponse("users.html", {
         "request": request, "users": users, "departments": departments, "msg": msg, "err": err,
+        "requests": requests,
         "min_len": chat_auth.MIN_PASSWORD_LEN,
     })
 
@@ -86,6 +90,7 @@ async def create_user(
                             _valid_slugs(sectors), must_change_password=True)
     except sqlite3.IntegrityError:
         return _redirect(err=f"Já existe um usuário com o login “{username}”.")
+    agent_store.audit("usuario.criar", username, "acesso total" if full_access else f"{len(_valid_slugs(sectors))} setor(es)")
     return _redirect(msg=f"Usuário “{username}” criado. Ele troca a senha provisória no primeiro acesso.")
 
 
@@ -103,6 +108,8 @@ async def update_user(
     if not display_name.strip():
         return _redirect(err="Informe o nome da pessoa.")
     chat_db.update_user(user_id, display_name, bool(full_access), bool(active), _valid_slugs(sectors))
+    agent_store.audit("usuario.atualizar", u.username,
+                      ("acesso total" if full_access else f"{len(_valid_slugs(sectors))} setor(es)") + ("" if active else ", desativado"))
     return _redirect(msg=f"Usuário “{u.username}” atualizado. As sessões abertas dele foram encerradas.")
 
 
@@ -115,7 +122,20 @@ async def reset_password(user_id: str, password: Annotated[str, Form()]):
     if problem:
         return _redirect(err=problem)
     chat_db.set_password(user_id, hash_password(password), must_change_password=True)
+    chat_db.close_password_request(user_id)
+    chat_auth.clear_fails(f"u:{u.username.lower()}")  # quem errou várias vezes já pode tentar a senha nova
+    agent_store.audit("usuario.senha", u.username)
     return _redirect(msg=f"Nova senha provisória definida para “{u.username}”. Ele troca no próximo acesso.")
+
+
+@router.post("/users/{user_id}/password-request/dismiss")
+async def dismiss_password_request(user_id: str):
+    u = chat_db.get_by_id(user_id)
+    if not u:
+        return _redirect(err="Usuário não encontrado.")
+    chat_db.close_password_request(user_id)
+    agent_store.audit("usuario.senha_pedido_descartar", u.username)
+    return _redirect(msg=f"Pedido de “{u.username}” descartado. A senha não mudou.")
 
 
 @router.post("/users/{user_id}/delete")
@@ -124,4 +144,5 @@ async def delete_user(user_id: str):
     if not u:
         return _redirect(err="Usuário não encontrado.")
     chat_db.delete_user(user_id)
+    agent_store.audit("usuario.excluir", u.username)
     return _redirect(msg=f"Usuário “{u.username}” excluído.")

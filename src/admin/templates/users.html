@@ -28,6 +28,26 @@
 {% if msg %}<div class="alert-ok">{{ msg }}</div>{% endif %}
 {% if err %}<div class="alert alert-error">{{ err }}</div>{% endif %}
 
+{% if requests %}
+<div class="card" style="margin-bottom:28px;border-color:#f59e0b">
+  <div class="card-body">
+    <h2 style="font-size:15px;margin-bottom:4px">Pedidos de nova senha ({{ requests|length }})</h2>
+    <div class="hint" style="margin-bottom:6px">Qualquer pessoa na rede pode fazer um pedido em nome de outra. Confirme com a própria pessoa antes de entregar a senha provisória, e entregue só a ela.</div>
+    {% for r in requests %}
+    <div style="padding-top:12px;margin-top:12px;border-top:1px solid #334155">
+      <div class="filename-cell">{{ r.display_name }} <span class="meta-cell">{{ r.username }} · pediu em {{ r.when }}</span></div>
+      <form class="inline" method="post" action="/admin/users/{{ r.user_id }}/password" autocomplete="off">
+        <input class="input" id="req-{{ r.user_id }}" name="password" type="text" placeholder="Nova senha provisória" required minlength="{{ min_len }}">
+        <button class="btn btn-ghost" type="button" onclick="genPw('req-{{ r.user_id }}')">Gerar</button>
+        <button class="btn btn-primary" type="submit">Redefinir senha</button>
+        <button class="btn btn-ghost" type="submit" formaction="/admin/users/{{ r.user_id }}/password-request/dismiss" formnovalidate>Descartar</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
 <div class="card" style="margin-bottom:28px">
   <div class="card-body">
     <h2 style="font-size:15px;margin-bottom:14px">Novo usuário</h2>

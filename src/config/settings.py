@@ -72,6 +72,16 @@ class Settings(BaseSettings):
     # Maximum file size (MB) accepted by the admin upload endpoint.
     MAX_UPLOAD_MB: int = 50
 
+    # Avisos por e-mail aos administradores (SMTP). Sem SMTP_HOST/SMTP_FROM os avisos ficam desligados.
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_SECURITY: str = "starttls"   # starttls | ssl | none
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""           # só no .env do servidor; nunca no banco, no chat ou no Git
+    SMTP_FROM: str = ""               # remetente; se vazio usa SMTP_USER
+    PANEL_BASE_URL: str = ""          # ex.: http://10.0.0.146:7777 (links no e-mail; opcional)
+    NOTIFY_DIGEST_SECONDS: int = 120  # junta alterações próximas num único e-mail
+
     @property
     def MCP_SERVERS(self) -> List[str]:
         try:

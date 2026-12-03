@@ -1,7 +1,7 @@
 """
 Porteiro da API: exige login para tudo, e limita o usuário do chat ao que ele pode usar.
 
-- Sem login: só a página do chat, /chat/api/login, /health e a documentação.
+- Sem login: só a página do chat, /chat/api/login, o pedido de "esqueci minha senha", /health e a documentação.
 - Administrador (cookie do /admin) ou chave da API (Bearer API_SECRET_KEY): acesso a tudo.
 - Usuário do chat: só lista agentes, abre e conversa com os agentes que pode usar (rotas abaixo).
   Todo o resto da API do AgentOS (sessões, memórias, base de conhecimento, execuções de outros
@@ -21,7 +21,8 @@ from src.admin import auth as admin_auth
 from src.chat_auth import auth as chat_auth
 from src.chat_auth.access import Principal, can_use
 
-_PUBLIC = {"/", "/health", "/chat", "/chat/api/login", "/chat/api/logout", "/docs", "/redoc", "/openapi.json", "/favicon.ico"}
+_PUBLIC = {"/", "/health", "/chat", "/chat/api/login", "/chat/api/logout", "/chat/api/forgot-password",
+           "/docs", "/redoc", "/openapi.json", "/favicon.ico"}
 _AGENT_RE = re.compile(r"^/agents/([^/]+)$")
 _RUNS_RE = re.compile(r"^/agents/([^/]+)/runs$")
 

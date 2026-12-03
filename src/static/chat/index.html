@@ -188,6 +188,9 @@
   .auth-modal label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
   .auth-modal .auth-error { color: #b3261e; font-size: 13px; min-height: 18px; margin-bottom: 10px; }
   .auth-modal .auth-cancel { background: transparent; color: var(--muted); margin-top: 8px; font-weight: 500; }
+  .auth-modal .auth-ok { color: #146c43; font-size: 13px; margin-bottom: 12px; }
+  .auth-modal .auth-ok:empty { display: none; }
+  .auth-modal button:disabled { background: #a9c3ca; cursor: not-allowed; }
 </style>
 </head>
 <body>
@@ -226,6 +229,20 @@
     <input id="login-pass" type="password" autocomplete="current-password">
     <div class="auth-error" id="login-error"></div>
     <button id="login-submit">Entrar</button>
+    <button type="button" class="auth-cancel" id="forgot-open">Esqueci minha senha</button>
+  </div>
+</div>
+
+<div class="auth-modal hidden" id="forgot-modal">
+  <div class="card">
+    <h2>Esqueci minha senha</h2>
+    <p>Informe o seu login. O administrador recebe o pedido e entrega a você uma senha provisória.</p>
+    <label for="forgot-user">Login</label>
+    <input id="forgot-user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="nome.sobrenome">
+    <div class="auth-error" id="forgot-error"></div>
+    <div class="auth-ok" id="forgot-ok"></div>
+    <button type="button" id="forgot-submit">Pedir nova senha</button>
+    <button type="button" class="auth-cancel" id="forgot-back">Voltar para o login</button>
   </div>
 </div>
 
@@ -309,6 +326,41 @@ function showLogin(message) {
   messagesEl.innerHTML = '<div class="empty-state">Entre para começar a conversar.</div>';
 }
 
+const forgotModal = document.getElementById("forgot-modal");
+const forgotUser = document.getElementById("forgot-user");
+const forgotError = document.getElementById("forgot-error");
+const forgotOk = document.getElementById("forgot-ok");
+const forgotSubmit = document.getElementById("forgot-submit");
+
+function showForgot() {
+  forgotUser.value = loginUser.value.trim();
+  forgotError.textContent = forgotOk.textContent = "";
+  forgotSubmit.disabled = false;
+  loginModal.classList.add("hidden");
+  forgotModal.classList.remove("hidden");
+  forgotUser.focus();
+}
+
+function backToLogin() {
+  forgotModal.classList.add("hidden");
+  loginUser.value = forgotUser.value.trim() || loginUser.value;
+  showLogin();
+}
+
+async function doForgot() {
+  forgotError.textContent = forgotOk.textContent = "";
+  if (!forgotUser.value.trim()) { forgotError.textContent = "Informe o seu login."; forgotUser.focus(); return; }
+  forgotSubmit.disabled = true;
+  try {
+    const { ok, data } = await postJson("/chat/api/forgot-password", { username: forgotUser.value.trim() });
+    if (!ok) { forgotError.textContent = data.detail || "Não foi possível enviar o pedido."; forgotSubmit.disabled = false; return; }
+    forgotOk.textContent = data.detail;
+  } catch (e) {
+    forgotError.textContent = "Não foi possível falar com o servidor. Tente de novo.";
+    forgotSubmit.disabled = false;
+  }
+}
+
 function showPwModal(forced) {
   pwCurrent.value = pwNew.value = pwNew2.value = "";
   pwError.textContent = "";
@@ -363,6 +415,10 @@ async function doLogout() {
 }
 
 loginSubmit.addEventListener("click", doLogin);
+document.getElementById("forgot-open").addEventListener("click", showForgot);
+document.getElementById("forgot-back").addEventListener("click", backToLogin);
+forgotSubmit.addEventListener("click", doForgot);
+forgotUser.addEventListener("keydown", (e) => { if (e.key === "Enter" && !forgotSubmit.disabled) doForgot(); });
 loginPass.addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
 loginUser.addEventListener("keydown", (e) => { if (e.key === "Enter") loginPass.focus(); });
 pwSubmit.addEventListener("click", doChangePassword);

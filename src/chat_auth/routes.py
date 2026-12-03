@@ -1,9 +1,10 @@
-"""API de login do chat: /chat/api/login, /logout, /me, /password."""
+"""API de login do chat: /chat/api/login, /forgot-password, /logout, /me, /password."""
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from src.admin.auth import hash_password, verify_password
+from src.agents import store as agent_store
 from src.chat_auth import auth, db
 from src.chat_auth.access import Principal, allowed_agent_ids
 
@@ -18,6 +19,10 @@ class LoginIn(BaseModel):
 class PasswordIn(BaseModel):
     current: str
     new: str
+
+
+class ForgotIn(BaseModel):
+    username: str
 
 
 def _me(p: Principal) -> dict:
@@ -50,11 +55,33 @@ async def login(body: LoginIn, request: Request):
 
     auth.clear_fails(*keys)
     db.touch_login(user.id)
+    db.close_password_request(user.id)  # lembrou a senha: o pedido perde o sentido
     principal = Principal(username=user.username, display_name=user.display_name, full_access=user.full_access,
                           must_change_password=user.must_change_password, slugs=set(user.slugs))
     response = JSONResponse(_me(principal))
     _set_cookie(response, auth.create_token(user))
     return response
+
+
+@router.post("/forgot-password")
+async def forgot_password(body: ForgotIn, request: Request):
+    """
+    Sem login: só registra um pedido para o administrador. Não muda senha nenhuma, e a resposta é a mesma
+    exista ou não o login (não revela quem tem conta).
+    """
+    key = f"reset:{request.client.host if request.client else '?'}"
+    if auth.is_locked(key):
+        return JSONResponse({"detail": "Muitos pedidos. Aguarde alguns minutos e tente de novo."}, status_code=429)
+    username = body.username.strip().lower()
+    if not username:
+        return JSONResponse({"detail": "Informe o seu login."}, status_code=400)
+    auth.register_fail(key)
+
+    user = db.get_by_username(username)
+    if user and user.active and db.add_password_request(user.id):
+        agent_store.audit("usuario.senha_pedido", user.username)
+    return {"detail": "Pedido enviado. Se o login estiver correto, o administrador vai ver o pedido. "
+                      "Procure o administrador para receber a senha provisória."}
 
 
 @router.post("/logout")

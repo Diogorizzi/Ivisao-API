@@ -115,7 +115,9 @@ class OpenRouterProvider(BaseProvider):
 
     def build_model(self, model_id: str) -> Any:
         from agno.models.openrouter import OpenRouter
-        return OpenRouter(id=model_id, api_key=os.environ[self._var])
+        # o padrão do Agno é 1024, que inclui o raciocínio do modelo: respostas longas saíam cortadas ou vazias
+        return OpenRouter(id=model_id, api_key=os.environ[self._var],
+                          max_tokens=int(os.environ.get("LLM_MAX_TOKENS") or 8000))
 
 
 # ── AWS Bedrock ────────────────────────────────────────────────────────────────

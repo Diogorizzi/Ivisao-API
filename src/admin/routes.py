@@ -16,6 +16,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 
 from src.admin import db as admin_db
+from src.chat_auth import db as chat_db
 from src.admin.auth import (
     COOKIE_NAME,
     check_credentials,
@@ -113,7 +114,8 @@ async def dashboard(request: Request, admin: str = Depends(get_current_admin)):
     ]
     return templates.TemplateResponse(
         "dashboard.html",
-        {"request": request, "departments": dept_data, "sectors": sectors, "admin": admin},
+        {"request": request, "departments": dept_data, "sectors": sectors, "admin": admin,
+         "password_requests": len(chat_db.password_requests())},
     )
 
 
@@ -327,6 +329,8 @@ async def upload_document(
     )
     if replacing:
         admin_db.set_replaces(doc.id, replacing.id)
+    from src.agents import store as _agent_store
+    _agent_store.audit("base.enviar_documento", dept, safe_filename + (" (substitui a versão anterior)" if replacing else ""))
 
     background_tasks.add_task(process_document, doc.id)
     return {"doc_id": doc.id, "filename": safe_filename, "status": "pending"}

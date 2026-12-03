@@ -57,6 +57,37 @@ def ensure_tables() -> None:
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS chat_password_requests (
+                user_id TEXT PRIMARY KEY,
+                requested_at TEXT NOT NULL
+            )
+            """
+        )
+
+
+# ---------- pedidos de "esqueci minha senha" (um aberto por pessoa) ----------
+
+def add_password_request(user_id: str) -> bool:
+    """True se é um pedido novo; False se a pessoa já tinha um aguardando."""
+    with _conn() as conn:
+        cur = conn.execute("INSERT OR IGNORE INTO chat_password_requests (user_id, requested_at) VALUES (?, ?)",
+                           (user_id, _now()))
+        return cur.rowcount == 1
+
+
+def password_requests() -> List[sqlite3.Row]:
+    with _conn() as conn:
+        return conn.execute(
+            "SELECT r.user_id, r.requested_at, u.username, u.display_name FROM chat_password_requests r "
+            "JOIN chat_users u ON u.id = r.user_id ORDER BY r.requested_at"
+        ).fetchall()
+
+
+def close_password_request(user_id: str) -> None:
+    with _conn() as conn:
+        conn.execute("DELETE FROM chat_password_requests WHERE user_id = ?", (user_id,))
 
 
 def _row_to_user(conn: sqlite3.Connection, row: sqlite3.Row) -> ChatUser:
@@ -136,4 +167,5 @@ def touch_login(user_id: str) -> None:
 def delete_user(user_id: str) -> None:
     with _conn() as conn:
         conn.execute("DELETE FROM chat_user_departments WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM chat_password_requests WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM chat_users WHERE id = ?", (user_id,))

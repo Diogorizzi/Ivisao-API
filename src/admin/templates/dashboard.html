@@ -13,6 +13,12 @@
     <button class="btn btn-ghost" @click="openSectors = true">⚙ Gerenciar Setores</button>
   </div>
 
+  {% if password_requests %}
+  <a href="/admin/users" style="display:block;margin-bottom:16px;padding:12px 16px;border-radius:8px;border:1px solid #f59e0b;color:#fde68a;font-size:13px;text-decoration:none">
+    {{ password_requests }} {{ 'pessoa pediu' if password_requests == 1 else 'pessoas pediram' }} uma nova senha. Atender em Usuários →
+  </a>
+  {% endif %}
+
   <!-- Department cards -->
   <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px;">
     {% for dept in departments %}

@@ -191,7 +191,13 @@ from src.admin.base_routes import router as base_admin_router
 app.include_router(users_router, prefix="/admin")  # antes do admin_router: ele tem a rota /{dept}
 app.include_router(agents_admin_router, prefix="/admin")
 app.include_router(base_admin_router, prefix="/admin")
+from src.admin.notify_routes import router as notify_admin_router
+app.include_router(notify_admin_router, prefix="/admin")
 app.include_router(admin_router, prefix="/admin")
+
+# Aviso por e-mail aos administradores quando algo muda (lê o admin_audit; não interfere nas rotas)
+from src.notify import service as _notify
+_notify.start()
 app.add_middleware(AdminAuthMiddleware)
 
 # Login do chat: API /chat/api/* e porteiro que exige sessão em todas as rotas
