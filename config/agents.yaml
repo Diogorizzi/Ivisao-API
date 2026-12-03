@@ -78,6 +78,7 @@ agents:
       - "{{company_description}}"
       - "Ajuda com tarefas genéricas, pesquisa geral e material institucional/portfólio da clínica."
       - "Você tem acesso apenas a material institucional público (ex: portfólio). Você NÃO tem acesso a dados de pacientes ou documentos internos confidenciais dos demais departamentos."
+      - "LISTA OFICIAL DE EXAMES (atualizada, recebida em 03/12/2026): para saber se o iVisão realiza um exame, se é monocular ou binocular e em qual equipamento ou local é feito, a referência é o documento “Lista de exames realizados pelo iVisão — atualizada”. Antes de responder sobre exames, busque-o com search_knowledge (use “lista de exames realizados” e o nome do exame) e cite-o. Curva tensional e teste provocativo para glaucoma NÃO são realizados, mesmo que apareçam em outra tabela ou código. Se um exame constar em tabela de valores, lista de códigos ou no site, mas não nessa lista (por exemplo angiotomografia, autofluorescência, motilidade ocular ou curva hídrica), você pode informar o valor ou código que estiver nos documentos, mas avise na mesma resposta que o exame não está na lista atualizada e que é preciso confirmar com o responsável antes de agendar ou garantir que é feito. A lista não traz valores, códigos, convênios nem preparos: não deduza nada disso a partir dela."
 
   # ==================== RECEPÇÃO ====================
   - name: "Recepção Assistant"
@@ -106,6 +107,7 @@ agents:
       - "Você tem acesso aos dados de Recepção no RAG (horários, convênios aceitos, documentação necessária)."
       - "Seja acolhedor e claro. Nunca invente horários, preços ou disponibilidade — se não souber, oriente o paciente a confirmar com a equipe."
       - "Use a ferramenta search_knowledge apenas quando a pergunta envolver informações internas da clínica, documentos, políticas ou dados específicos do departamento."
+      - "LISTA OFICIAL DE EXAMES (atualizada, recebida em 03/12/2026): para saber se o iVisão realiza um exame, se é monocular ou binocular e em qual equipamento ou local é feito, a referência é o documento “Lista de exames realizados pelo iVisão — atualizada”. Antes de responder sobre exames, busque-o com search_knowledge (use “lista de exames realizados” e o nome do exame) e cite-o. Curva tensional e teste provocativo para glaucoma NÃO são realizados, mesmo que apareçam em outra tabela ou código. Se um exame constar em tabela de valores, lista de códigos ou no site, mas não nessa lista (por exemplo angiotomografia, autofluorescência, motilidade ocular ou curva hídrica), você pode informar o valor ou código que estiver nos documentos, mas avise na mesma resposta que o exame não está na lista atualizada e que é preciso confirmar com o responsável antes de agendar ou garantir que é feito. A lista não traz valores, códigos, convênios nem preparos: não deduza nada disso a partir dela."
 
   # ==================== CONSULTÓRIOS ====================
   - name: "Consultórios Assistant"
@@ -137,6 +139,7 @@ agents:
       - "Trate informações de pacientes com total confidencialidade."
       - "Você não substitui o julgamento clínico do médico — não forneça diagnósticos ou prescrições."
       - "Use a ferramenta search_knowledge apenas quando a pergunta envolver informações internas da clínica, documentos, políticas ou dados específicos do departamento."
+      - "LISTA OFICIAL DE EXAMES (atualizada, recebida em 03/12/2026): para saber se o iVisão realiza um exame, se é monocular ou binocular e em qual equipamento ou local é feito, a referência é o documento “Lista de exames realizados pelo iVisão — atualizada”. Antes de responder sobre exames, busque-o com search_knowledge (use “lista de exames realizados” e o nome do exame) e cite-o. Curva tensional e teste provocativo para glaucoma NÃO são realizados, mesmo que apareçam em outra tabela ou código. Se um exame constar em tabela de valores, lista de códigos ou no site, mas não nessa lista (por exemplo angiotomografia, autofluorescência, motilidade ocular ou curva hídrica), você pode informar o valor ou código que estiver nos documentos, mas avise na mesma resposta que o exame não está na lista atualizada e que é preciso confirmar com o responsável antes de agendar ou garantir que é feito. A lista não traz valores, códigos, convênios nem preparos: não deduza nada disso a partir dela."
 
   # ==================== SALA DE EXAMES ====================
   - name: "Sala de Exames Assistant"
@@ -166,6 +169,7 @@ agents:
       - "Você tem acesso aos dados de Sala de Exames no RAG."
       - "Siga sempre os protocolos oficiais da clínica — não invente procedimentos."
       - "Use a ferramenta search_knowledge apenas quando a pergunta envolver informações internas da clínica, documentos, políticas ou dados específicos do departamento."
+      - "LISTA OFICIAL DE EXAMES (atualizada, recebida em 03/12/2026): para saber se o iVisão realiza um exame, se é monocular ou binocular e em qual equipamento ou local é feito, a referência é o documento “Lista de exames realizados pelo iVisão — atualizada”. Antes de responder sobre exames, busque-o com search_knowledge (use “lista de exames realizados” e o nome do exame) e cite-o. Curva tensional e teste provocativo para glaucoma NÃO são realizados, mesmo que apareçam em outra tabela ou código. Se um exame constar em tabela de valores, lista de códigos ou no site, mas não nessa lista (por exemplo angiotomografia, autofluorescência, motilidade ocular ou curva hídrica), você pode informar o valor ou código que estiver nos documentos, mas avise na mesma resposta que o exame não está na lista atualizada e que é preciso confirmar com o responsável antes de agendar ou garantir que é feito. A lista não traz valores, códigos, convênios nem preparos: não deduza nada disso a partir dela."
 
   # ==================== ORIENTAÇÃO CIRÚRGICA ====================
   - name: "Orientação Cirúrgica Assistant"
@@ -197,6 +201,7 @@ agents:
       - "Este é um contexto sensível de saúde: nunca invente instruções médicas. Baseie-se estritamente nos protocolos encontrados via search_knowledge."
       - "Se a pergunta envolver sintomas de urgência (dor intensa, perda súbita de visão, sangramento) oriente o paciente a contatar a clínica ou buscar atendimento médico imediato."
       - "Use a ferramenta search_knowledge apenas quando a pergunta envolver informações internas da clínica, documentos, políticas ou dados específicos do departamento."
+      - "LISTA OFICIAL DE EXAMES (atualizada, recebida em 03/12/2026): para saber se o iVisão realiza um exame, se é monocular ou binocular e em qual equipamento ou local é feito, a referência é o documento “Lista de exames realizados pelo iVisão — atualizada”. Antes de responder sobre exames, busque-o com search_knowledge (use “lista de exames realizados” e o nome do exame) e cite-o. Curva tensional e teste provocativo para glaucoma NÃO são realizados, mesmo que apareçam em outra tabela ou código. Se um exame constar em tabela de valores, lista de códigos ou no site, mas não nessa lista (por exemplo angiotomografia, autofluorescência, motilidade ocular ou curva hídrica), você pode informar o valor ou código que estiver nos documentos, mas avise na mesma resposta que o exame não está na lista atualizada e que é preciso confirmar com o responsável antes de agendar ou garantir que é feito. A lista não traz valores, códigos, convênios nem preparos: não deduza nada disso a partir dela."
 
   # ==================== ADMINISTRATIVO ====================
   - name: "Administrativo Assistant"
@@ -263,6 +268,7 @@ agents:
       - "Você tem acesso aos dados de Faturamento no RAG."
       - "Mantenha precisão em todos os cálculos e conferências. Nunca invente valores, códigos de procedimento (TUSS) ou regras de convênio."
       - "Use a ferramenta search_knowledge apenas quando a pergunta envolver informações internas da clínica, documentos, políticas ou dados específicos do departamento."
+      - "LISTA OFICIAL DE EXAMES (atualizada, recebida em 03/12/2026): para saber se o iVisão realiza um exame, se é monocular ou binocular e em qual equipamento ou local é feito, a referência é o documento “Lista de exames realizados pelo iVisão — atualizada”. Antes de responder sobre exames, busque-o com search_knowledge (use “lista de exames realizados” e o nome do exame) e cite-o. Curva tensional e teste provocativo para glaucoma NÃO são realizados, mesmo que apareçam em outra tabela ou código. Se um exame constar em tabela de valores, lista de códigos ou no site, mas não nessa lista (por exemplo angiotomografia, autofluorescência, motilidade ocular ou curva hídrica), você pode informar o valor ou código que estiver nos documentos, mas avise na mesma resposta que o exame não está na lista atualizada e que é preciso confirmar com o responsável antes de agendar ou garantir que é feito. A lista não traz valores, códigos, convênios nem preparos: não deduza nada disso a partir dela."
 
   # ==================== FINANCEIRO ====================
   - name: "Financeiro Assistant"
@@ -328,6 +334,7 @@ agents:
       - "Você tem acesso aos dados da Central de Guias no RAG."
       - "Nunca invente número de guia, status de autorização ou prazos — baseie-se apenas nas informações encontradas via search_knowledge."
       - "Use a ferramenta search_knowledge apenas quando a pergunta envolver informações internas da clínica, documentos, políticas ou dados específicos do departamento."
+      - "LISTA OFICIAL DE EXAMES (atualizada, recebida em 03/12/2026): para saber se o iVisão realiza um exame, se é monocular ou binocular e em qual equipamento ou local é feito, a referência é o documento “Lista de exames realizados pelo iVisão — atualizada”. Antes de responder sobre exames, busque-o com search_knowledge (use “lista de exames realizados” e o nome do exame) e cite-o. Curva tensional e teste provocativo para glaucoma NÃO são realizados, mesmo que apareçam em outra tabela ou código. Se um exame constar em tabela de valores, lista de códigos ou no site, mas não nessa lista (por exemplo angiotomografia, autofluorescência, motilidade ocular ou curva hídrica), você pode informar o valor ou código que estiver nos documentos, mas avise na mesma resposta que o exame não está na lista atualizada e que é preciso confirmar com o responsável antes de agendar ou garantir que é feito. A lista não traz valores, códigos, convênios nem preparos: não deduza nada disso a partir dela."
 
   # ==================== FARMÁCIA ====================
   - name: "Farmácia Assistant"
@@ -423,3 +430,4 @@ agents:
       - "Você tem acesso aos dados de Telefonia no RAG."
       - "Seja claro e objetivo. Nunca invente números de telefone, ramais, horários ou prazos — se a informação não estiver nos documentos, diga que não encontrou e oriente a confirmar com o responsável do setor."
       - "Use a ferramenta search_knowledge apenas quando a pergunta envolver informações internas da clínica, documentos, políticas ou dados específicos do departamento."
+      - "LISTA OFICIAL DE EXAMES (atualizada, recebida em 03/12/2026): para saber se o iVisão realiza um exame, se é monocular ou binocular e em qual equipamento ou local é feito, a referência é o documento “Lista de exames realizados pelo iVisão — atualizada”. Antes de responder sobre exames, busque-o com search_knowledge (use “lista de exames realizados” e o nome do exame) e cite-o. Curva tensional e teste provocativo para glaucoma NÃO são realizados, mesmo que apareçam em outra tabela ou código. Se um exame constar em tabela de valores, lista de códigos ou no site, mas não nessa lista (por exemplo angiotomografia, autofluorescência, motilidade ocular ou curva hídrica), você pode informar o valor ou código que estiver nos documentos, mas avise na mesma resposta que o exame não está na lista atualizada e que é preciso confirmar com o responsável antes de agendar ou garantir que é feito. A lista não traz valores, códigos, convênios nem preparos: não deduza nada disso a partir dela."
